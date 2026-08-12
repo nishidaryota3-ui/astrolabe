@@ -5,9 +5,10 @@
 }
 
 body {
-    background-color: #0b0d13; /* 深い宇宙の暗闇 */
-    color: #e2e8f0;
-    font-family: 'Shippori Mincho', 'Cinzel', serif;
+    background-color: #f5f3eb; /* 生成り（ベージュ）系の背景 */
+    color: #33312e; /* 墨色 */
+    /* ご指定の『砧 丸明オールド StdN R』を最優先に設定 */
+    font-family: 'Kinuta MaruAkira Old StdN R', '丸明オールド', 'Shippori Mincho', 'YuMincho', serif;
     overflow: hidden;
     width: 100vw;
     height: 100vh;
@@ -28,12 +29,51 @@ body {
     position: fixed;
     bottom: 20px;
     left: 20px;
-    background: rgba(15, 23, 42, 0.8);
-    border: 1px solid rgba(212, 175, 55, 0.3);
+    background: rgba(245, 243, 235, 0.9);
+    border: 1px solid rgba(139, 129, 112, 0.3);
     padding: 8px 16px;
-    border-radius: 20px;
+    border-radius: 4px;
     font-size: 12px;
-    color: #d4af37;
+    color: #5c574f;
     backdrop-filter: blur(5px);
     z-index: 100;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+}
+
+/* UIパネルもカレンダー風のデザインに */
+.ui-panel {
+    position: fixed;
+    top: 20px;
+    left: 20px;
+    background: rgba(253, 252, 248, 0.95);
+    border: 1px solid rgba(139, 129, 112, 0.4);
+    padding: 15px;
+    border-radius: 8px;
+    color: #33312e;
+    z-index: 100;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    backdrop-filter: blur(10px);
+}
+
+.ui-btn {
+    background: #fdfcf8;
+    border: 1px solid #c9c1b1;
+    color: #4a463e;
+    padding: 6px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+    transition: 0.2s;
+    font-family: inherit;
+}
+.ui-btn:hover {
+    background: #e9e4d8;
+}
+.ui-btn-primary {
+    background: #e3d9c6;
+    border-color: #c4b59b;
+    font-weight: bold;
 }
