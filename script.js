@@ -1,4 +1,4 @@
-// script.js (Astrolabe V7: カレンダーデザイン統合 ＆ 丸明オールド巨大化)
+// script.js (Astrolabe V8: グミ絵文字の撲滅 ＆ リングの復活)
 
 const container = document.getElementById('container');
 const statusBar = document.getElementById('status-bar');
@@ -13,16 +13,16 @@ let simulatedTimeMs = new Date("2026-08-12T20:00:00Z").getTime();
 let autoPlayInterval = null;
 let isTracing = false;
 
+// ★ \uFE0E を追加することで、Mac/iOSでも強制的に「モノクロのテキスト文字」として描画させます（グミ化防止）
 const zodiacSigns = [
-    { name: "Aries", jp: "牡羊座", symbol: "♈" }, { name: "Taurus", jp: "牡牛座", symbol: "♉" },
-    { name: "Gemini", jp: "双子座", symbol: "♊" }, { name: "Cancer", jp: "蟹座", symbol: "♋" },
-    { name: "Leo", jp: "獅子座", symbol: "♌" }, { name: "Virgo", jp: "乙女座", symbol: "♍" },
-    { name: "Libra", jp: "天秤座", symbol: "♎" }, { name: "Scorpio", jp: "蠍座", symbol: "♏" },
-    { name: "Sagittarius", jp: "射手座", symbol: "♐" }, { name: "Capricorn", jp: "山羊座", symbol: "♑" },
-    { name: "Aquarius", jp: "水瓶座", symbol: "♒" }, { name: "Pisces", jp: "魚座", symbol: "♓" }
+    { name: "Aries", jp: "牡羊座", symbol: "♈\uFE0E" }, { name: "Taurus", jp: "牡牛座", symbol: "♉\uFE0E" },
+    { name: "Gemini", jp: "双子座", symbol: "♊\uFE0E" }, { name: "Cancer", jp: "蟹座", symbol: "♋\uFE0E" },
+    { name: "Leo", jp: "獅子座", symbol: "♌\uFE0E" }, { name: "Virgo", jp: "乙女座", symbol: "♍\uFE0E" },
+    { name: "Libra", jp: "天秤座", symbol: "♎\uFE0E" }, { name: "Scorpio", jp: "蠍座", symbol: "♏\uFE0E" },
+    { name: "Sagittarius", jp: "射手座", symbol: "♐\uFE0E" }, { name: "Capricorn", jp: "山羊座", symbol: "♑\uFE0E" },
+    { name: "Aquarius", jp: "水瓶座", symbol: "♒\uFE0E" }, { name: "Pisces", jp: "魚座", symbol: "♓\uFE0E" }
 ];
 
-// 色を落ち着いた墨色・セピア系に統一
 const mansionColor = "#6b665c";
 const mansions = [
     "婁", "胃", "昴", "畢", "觜", "参", "井",
@@ -34,7 +34,7 @@ const mansions = [
 function initAstrolabe() {
     container.innerHTML = "";
     
-    // UI構築（クラス名を使用してCSSでスタイリング）
+    // UI構築
     const uiDiv = document.createElement('div');
     uiDiv.className = 'ui-panel';
     uiDiv.innerHTML = `
@@ -79,9 +79,10 @@ function initAstrolabe() {
     svg.appendChild(systemGroup);
     container.appendChild(svg);
 
-    // 枠線を廃止し、文字マークのみを描画
-    drawZodiacMarks();
-    drawMansionMarks();
+    // ★ 枠線と区切り線を美しく復活させます
+    drawOuterRim();
+    drawZodiacRing();
+    drawMansionsRing();
 
     const baseTime = new Date().getTime();
 
@@ -135,18 +136,43 @@ function polarToCartesian(r, angleDeg) {
     return { x: r * Math.cos(rad), y: r * Math.sin(rad) };
 }
 
-// 枠線なしで、十二星座のシンボルを巨大化（約3倍）して配置
-function drawZodiacMarks() {
-    const rSymbol = 750;
+// 外枠の復活
+function drawOuterRim() {
+    const rim = document.createElementNS(svgNS, "circle");
+    rim.setAttribute("cx", 0); rim.setAttribute("cy", 0); rim.setAttribute("r", 970);
+    rim.setAttribute("fill", "none"); 
+    rim.setAttribute("stroke", "rgba(139, 129, 112, 0.6)"); // 上品なインク色
+    rim.setAttribute("stroke-width", "2");
+    masterGroup.appendChild(rim);
+}
+
+// 黄道十二星座のリング（区切り線＋文字）
+function drawZodiacRing() {
+    const rIn = 700; const rOut = 850;
+    
+    // 内側の輪郭線
+    const ringIn = document.createElementNS(svgNS, "circle");
+    ringIn.setAttribute("cx", 0); ringIn.setAttribute("cy", 0); ringIn.setAttribute("r", rIn);
+    ringIn.setAttribute("fill", "none"); ringIn.setAttribute("stroke", "rgba(139, 129, 112, 0.4)"); ringIn.setAttribute("stroke-width", "1");
+    masterGroup.appendChild(ringIn);
+    
     zodiacSigns.forEach((sign, i) => {
-        const midAngle = (i * 30) + 15;
-        const ptSymbol = polarToCartesian(rSymbol, midAngle);
+        const startAngle = i * 30; const midAngle = startAngle + 15;
         
+        // 区切り線
+        const pIn = polarToCartesian(rIn, startAngle); const pOut = polarToCartesian(rOut, startAngle);
+        const line = document.createElementNS(svgNS, "line");
+        line.setAttribute("x1", pIn.x); line.setAttribute("y1", pIn.y); line.setAttribute("x2", pOut.x); line.setAttribute("y2", pOut.y);
+        line.setAttribute("stroke", "rgba(139, 129, 112, 0.3)"); line.setAttribute("stroke-width", "1");
+        masterGroup.appendChild(line);
+
+        // 星座シンボル（絵文字化防止済・巨大化）
+        const ptSymbol = polarToCartesian(rIn + 75, midAngle);
         const textSym = document.createElementNS(svgNS, "text");
         textSym.setAttribute("x", ptSymbol.x); textSym.setAttribute("y", ptSymbol.y);
         textSym.setAttribute("text-anchor", "middle"); textSym.setAttribute("dominant-baseline", "central");
-        textSym.setAttribute("fill", "rgba(189, 178, 161, 0.4)"); /* 透かしのような薄い茶色 */
-        textSym.setAttribute("font-size", "100"); /* 巨大化 */
+        textSym.setAttribute("fill", "rgba(139, 129, 112, 0.7)"); 
+        textSym.setAttribute("font-size", "70"); 
         textSym.setAttribute("font-family", "'Cinzel', 'Shippori Mincho', serif");
         textSym.setAttribute("transform", `rotate(${midAngle}, ${ptSymbol.x}, ${ptSymbol.y})`);
         textSym.textContent = sign.symbol;
@@ -154,21 +180,35 @@ function drawZodiacMarks() {
     });
 }
 
-// 枠線なしで、二十七宿の漢字を巨大化（約3倍）して配置
-function drawMansionMarks() {
-    const rName = 900;
+// 二十七宿のリング（区切り線＋文字）
+function drawMansionsRing() {
+    const rIn = 850; const rOut = 970;
     const segmentAngle = 360 / 27; 
 
+    // 内側の輪郭線
+    const ringIn = document.createElementNS(svgNS, "circle");
+    ringIn.setAttribute("cx", 0); ringIn.setAttribute("cy", 0); ringIn.setAttribute("r", rIn);
+    ringIn.setAttribute("fill", "none"); ringIn.setAttribute("stroke", "rgba(139, 129, 112, 0.4)"); ringIn.setAttribute("stroke-width", "1");
+    masterGroup.appendChild(ringIn);
+
     mansions.forEach((mansionName, i) => {
-        const midAngle = (i * segmentAngle) + (segmentAngle / 2);
-        const ptName = polarToCartesian(rName, midAngle);
-        
+        const startAngle = i * segmentAngle;
+        const midAngle = startAngle + (segmentAngle / 2);
+
+        // 区切り線
+        const pIn = polarToCartesian(rIn, startAngle); const pOut = polarToCartesian(rOut, startAngle);
+        const line = document.createElementNS(svgNS, "line");
+        line.setAttribute("x1", pIn.x); line.setAttribute("y1", pIn.y); line.setAttribute("x2", pOut.x); line.setAttribute("y2", pOut.y);
+        line.setAttribute("stroke", "rgba(139, 129, 112, 0.3)"); line.setAttribute("stroke-width", "1");
+        masterGroup.appendChild(line);
+
+        // 二十七宿の漢字（巨大化）
+        const ptName = polarToCartesian(rIn + 60, midAngle);
         const textName = document.createElementNS(svgNS, "text");
         textName.setAttribute("x", ptName.x); textName.setAttribute("y", ptName.y);
         textName.setAttribute("text-anchor", "middle"); textName.setAttribute("dominant-baseline", "central");
         textName.setAttribute("fill", mansionColor); 
-        textName.setAttribute("font-size", "42"); /* 巨大化 */
-        /* ご指定の『砧 丸明オールド StdN R』 */
+        textName.setAttribute("font-size", "42"); 
         textName.setAttribute("font-family", "'Kinuta MaruAkira Old StdN R', '丸明オールド', 'Shippori Mincho', serif");
         textName.setAttribute("transform", `rotate(${midAngle}, ${ptName.x}, ${ptName.y})`);
         textName.textContent = mansionName;
@@ -204,7 +244,6 @@ function updateSolarSystem() {
     const mins = String(d.getMinutes()).padStart(2, '0');
     document.getElementById('date-display').innerText = `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日 ${hours}:${mins}`;
     
-    // 生成り背景に合う、落ち着いたインク色に変更
     const planets = [
         { name: "水星", color: "#8a857e", rLine: 100, period: 87.97, phase: 180, size: 6 },
         { name: "金星", color: "#b5a371", rLine: 180, period: 224.70, phase: 90, size: 10 },
@@ -233,15 +272,6 @@ function updateSolarSystem() {
             traceLine.setAttribute("stroke-width", "0.5");
             traceGroup.appendChild(traceLine);
         }
-    }
-
-    const angleDiff = Math.abs(lunarAngle - solarAngleFromEarth);
-    const isSyzygy = (angleDiff < 5 || angleDiff > 355) || (Math.abs(angleDiff - 180) < 5);
-    
-    if (isSyzygy) {
-        statusBar.innerText = `⚠️ 太陽・地球・月が直列（大潮・重力共鳴）`;
-    } else {
-        statusBar.innerText = `ドラッグで移動、ホイールで拡大縮小`;
     }
 
     // 太陽（落ち着いた柿色）
@@ -283,13 +313,13 @@ function updateSolarSystem() {
         }
     });
 
-    // 地球と月のシステム
+    // 地球と月
     const moonOrbitRadius = 35;
+    const angleDiff = Math.abs(lunarAngle - solarAngleFromEarth);
     const tideStretch = Math.cos(angleDiff * 2 * Math.PI / 180); 
     const tideRadiusLong = 20 + (tideStretch * 6); 
     const tideRadiusShort = 16 - (tideStretch * 3);
 
-    // オーラの色も落ち着いた水色に
     const tideAura = document.createElementNS(svgNS, "ellipse");
     tideAura.setAttribute("cx", earthP.pt.x); tideAura.setAttribute("cy", earthP.pt.y);
     tideAura.setAttribute("rx", tideRadiusShort); tideAura.setAttribute("ry", tideRadiusLong); 
