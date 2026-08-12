@@ -1,4 +1,4 @@
-// script.js (Astrolabe V8: グミ絵文字の撲滅 ＆ リングの復活)
+// script.js (Astrolabe V9: 宇宙のアートジェネレーター - 軌跡パターンの選択機能)
 
 const container = document.getElementById('container');
 const statusBar = document.getElementById('status-bar');
@@ -12,8 +12,8 @@ let svg, masterGroup, traceGroup, systemGroup;
 let simulatedTimeMs = new Date("2026-08-12T20:00:00Z").getTime(); 
 let autoPlayInterval = null;
 let isTracing = false;
+let traceMode = 'adjacent'; // 軌跡の結び方モード
 
-// ★ \uFE0E を追加することで、Mac/iOSでも強制的に「モノクロのテキスト文字」として描画させます（グミ化防止）
 const zodiacSigns = [
     { name: "Aries", jp: "牡羊座", symbol: "♈\uFE0E" }, { name: "Taurus", jp: "牡牛座", symbol: "♉\uFE0E" },
     { name: "Gemini", jp: "双子座", symbol: "♊\uFE0E" }, { name: "Cancer", jp: "蟹座", symbol: "♋\uFE0E" },
@@ -34,7 +34,7 @@ const mansions = [
 function initAstrolabe() {
     container.innerHTML = "";
     
-    // UI構築
+    // UI構築（ドロップダウンメニューの追加）
     const uiDiv = document.createElement('div');
     uiDiv.className = 'ui-panel';
     uiDiv.innerHTML = `
@@ -52,13 +52,23 @@ function initAstrolabe() {
 
         <button id="auto-play-btn" class="ui-btn ui-btn-primary" style="margin-top:5px; padding:10px;">▶ 自動航行</button>
         
-        <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:12px; margin-top:5px; color:#5c574f;">
+        <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:12px; margin-top:5px; color:#5c574f; font-weight:bold;">
             <input type="checkbox" id="trace-checkbox" style="width:14px; height:14px;">
-            全惑星の軌跡を描画する
+            軌跡を描画する
         </label>
 
+        <select id="trace-mode" class="ui-btn" style="width:100%; padding:4px; font-size:11px;">
+            <option value="adjacent">パターン1：隣り合う星を順に結ぶ</option>
+            <option value="all">パターン2：すべての星を網の目に結ぶ</option>
+            <option value="earth_all">パターン3：地球を中心に全球へ放射</option>
+            <option value="earth_venus">パターン4：地球 ⇔ 金星（五芒星）</option>
+            <option value="earth_mars">パターン5：地球 ⇔ 火星</option>
+            <option value="earth_jupiter">パターン6：地球 ⇔ 木星</option>
+            <option value="earth_saturn">パターン7：地球 ⇔ 土星</option>
+        </select>
+
         <div style="display:flex; justify-content:space-between; margin-top:5px;">
-            <button id="clear-trace-btn" class="ui-btn" style="font-size:11px;">軌跡消去</button>
+            <button id="clear-trace-btn" class="ui-btn" style="font-size:11px; color:#a85f58;">軌跡を消去</button>
             <button id="reset-btn" class="ui-btn" style="font-size:11px;">現在に戻る</button>
         </div>
     `;
@@ -79,7 +89,6 @@ function initAstrolabe() {
     svg.appendChild(systemGroup);
     container.appendChild(svg);
 
-    // ★ 枠線と区切り線を美しく復活させます
     drawOuterRim();
     drawZodiacRing();
     drawMansionsRing();
@@ -94,8 +103,19 @@ function initAstrolabe() {
     document.getElementById('reset-btn').addEventListener('click', () => {
         simulatedTimeMs = baseTime; traceGroup.innerHTML = ""; updateSolarSystem();
     });
-    document.getElementById('clear-trace-btn').addEventListener('click', () => { traceGroup.innerHTML = ""; });
-    document.getElementById('trace-checkbox').addEventListener('change', (e) => { isTracing = e.target.checked; });
+    
+    document.getElementById('clear-trace-btn').addEventListener('click', () => { 
+        traceGroup.innerHTML = ""; 
+    });
+    
+    document.getElementById('trace-checkbox').addEventListener('change', (e) => { 
+        isTracing = e.target.checked; 
+    });
+    
+    // ★ 軌跡パターンの選択イベント
+    document.getElementById('trace-mode').addEventListener('change', (e) => {
+        traceMode = e.target.value;
+    });
 
     const autoPlayBtn = document.getElementById('auto-play-btn');
     autoPlayBtn.addEventListener('click', () => {
@@ -136,21 +156,18 @@ function polarToCartesian(r, angleDeg) {
     return { x: r * Math.cos(rad), y: r * Math.sin(rad) };
 }
 
-// 外枠の復活
 function drawOuterRim() {
     const rim = document.createElementNS(svgNS, "circle");
     rim.setAttribute("cx", 0); rim.setAttribute("cy", 0); rim.setAttribute("r", 970);
     rim.setAttribute("fill", "none"); 
-    rim.setAttribute("stroke", "rgba(139, 129, 112, 0.6)"); // 上品なインク色
+    rim.setAttribute("stroke", "rgba(139, 129, 112, 0.6)"); 
     rim.setAttribute("stroke-width", "2");
     masterGroup.appendChild(rim);
 }
 
-// 黄道十二星座のリング（区切り線＋文字）
 function drawZodiacRing() {
     const rIn = 700; const rOut = 850;
     
-    // 内側の輪郭線
     const ringIn = document.createElementNS(svgNS, "circle");
     ringIn.setAttribute("cx", 0); ringIn.setAttribute("cy", 0); ringIn.setAttribute("r", rIn);
     ringIn.setAttribute("fill", "none"); ringIn.setAttribute("stroke", "rgba(139, 129, 112, 0.4)"); ringIn.setAttribute("stroke-width", "1");
@@ -159,14 +176,12 @@ function drawZodiacRing() {
     zodiacSigns.forEach((sign, i) => {
         const startAngle = i * 30; const midAngle = startAngle + 15;
         
-        // 区切り線
         const pIn = polarToCartesian(rIn, startAngle); const pOut = polarToCartesian(rOut, startAngle);
         const line = document.createElementNS(svgNS, "line");
         line.setAttribute("x1", pIn.x); line.setAttribute("y1", pIn.y); line.setAttribute("x2", pOut.x); line.setAttribute("y2", pOut.y);
         line.setAttribute("stroke", "rgba(139, 129, 112, 0.3)"); line.setAttribute("stroke-width", "1");
         masterGroup.appendChild(line);
 
-        // 星座シンボル（絵文字化防止済・巨大化）
         const ptSymbol = polarToCartesian(rIn + 75, midAngle);
         const textSym = document.createElementNS(svgNS, "text");
         textSym.setAttribute("x", ptSymbol.x); textSym.setAttribute("y", ptSymbol.y);
@@ -180,12 +195,10 @@ function drawZodiacRing() {
     });
 }
 
-// 二十七宿のリング（区切り線＋文字）
 function drawMansionsRing() {
     const rIn = 850; const rOut = 970;
     const segmentAngle = 360 / 27; 
 
-    // 内側の輪郭線
     const ringIn = document.createElementNS(svgNS, "circle");
     ringIn.setAttribute("cx", 0); ringIn.setAttribute("cy", 0); ringIn.setAttribute("r", rIn);
     ringIn.setAttribute("fill", "none"); ringIn.setAttribute("stroke", "rgba(139, 129, 112, 0.4)"); ringIn.setAttribute("stroke-width", "1");
@@ -195,14 +208,12 @@ function drawMansionsRing() {
         const startAngle = i * segmentAngle;
         const midAngle = startAngle + (segmentAngle / 2);
 
-        // 区切り線
         const pIn = polarToCartesian(rIn, startAngle); const pOut = polarToCartesian(rOut, startAngle);
         const line = document.createElementNS(svgNS, "line");
         line.setAttribute("x1", pIn.x); line.setAttribute("y1", pIn.y); line.setAttribute("x2", pOut.x); line.setAttribute("y2", pOut.y);
         line.setAttribute("stroke", "rgba(139, 129, 112, 0.3)"); line.setAttribute("stroke-width", "1");
         masterGroup.appendChild(line);
 
-        // 二十七宿の漢字（巨大化）
         const ptName = polarToCartesian(rIn + 60, midAngle);
         const textName = document.createElementNS(svgNS, "text");
         textName.setAttribute("x", ptName.x); textName.setAttribute("y", ptName.y);
@@ -222,7 +233,6 @@ function getPlanetLongitude(timeMs, orbitalPeriodDays, phaseOffsetDeg) {
     let lon = (phaseOffsetDeg + elapsedDays * (360 / orbitalPeriodDays)) % 360;
     return lon < 0 ? lon + 360 : lon;
 }
-
 function getLunarLongitude(timeMs) {
     let jd = timeMs / 86400000 + 2440587.5;
     let T = (jd - 2451545.0) / 36525;
@@ -230,7 +240,6 @@ function getLunarLongitude(timeMs) {
     let res = Lp % 360;
     return res < 0 ? res + 360 : res;
 }
-
 function stepTime(hours) {
     simulatedTimeMs += hours * 60 * 60 * 1000;
     updateSolarSystem();
@@ -259,30 +268,61 @@ function updateSolarSystem() {
     });
 
     const earthP = planets.find(p => p.name === "地球");
+    const venusP = planets.find(p => p.name === "金星");
+    const marsP = planets.find(p => p.name === "火星");
+    const jupiterP = planets.find(p => p.name === "木星");
+    const saturnP = planets.find(p => p.name === "土星");
+
     const lunarAngle = getLunarLongitude(simulatedTimeMs);
     const solarAngleFromEarth = (earthP.angle + 180) % 360;
 
-    // 軌跡描画
+    // ★ 選択されたモードに応じた軌跡パターンの描画
     if (isTracing) {
-        for(let i = 0; i < planets.length - 1; i++) {
+        let linesToDraw = [];
+        
+        if (traceMode === 'adjacent') {
+            for(let i = 0; i < planets.length - 1; i++) {
+                linesToDraw.push([planets[i], planets[i+1]]);
+            }
+        } else if (traceMode === 'all') {
+            for(let i = 0; i < planets.length; i++) {
+                for(let j = i + 1; j < planets.length; j++) {
+                    linesToDraw.push([planets[i], planets[j]]);
+                }
+            }
+        } else if (traceMode === 'earth_all') {
+            planets.forEach(p => {
+                if (p.name !== "地球") linesToDraw.push([earthP, p]);
+            });
+        } else if (traceMode === 'earth_venus') {
+            linesToDraw.push([earthP, venusP]);
+        } else if (traceMode === 'earth_mars') {
+            linesToDraw.push([earthP, marsP]);
+        } else if (traceMode === 'earth_jupiter') {
+            linesToDraw.push([earthP, jupiterP]);
+        } else if (traceMode === 'earth_saturn') {
+            linesToDraw.push([earthP, saturnP]);
+        }
+
+        // 線の描画実行
+        linesToDraw.forEach(pair => {
             const traceLine = document.createElementNS(svgNS, "line");
-            traceLine.setAttribute("x1", planets[i].pt.x); traceLine.setAttribute("y1", planets[i].pt.y);
-            traceLine.setAttribute("x2", planets[i+1].pt.x); traceLine.setAttribute("y2", planets[i+1].pt.y);
-            traceLine.setAttribute("stroke", "rgba(139, 129, 112, 0.15)"); // 薄いインク色
+            traceLine.setAttribute("x1", pair[0].pt.x); traceLine.setAttribute("y1", pair[0].pt.y);
+            traceLine.setAttribute("x2", pair[1].pt.x); traceLine.setAttribute("y2", pair[1].pt.y);
+            traceLine.setAttribute("stroke", "rgba(139, 129, 112, 0.15)"); // 生成りに合うインクの軌跡
             traceLine.setAttribute("stroke-width", "0.5");
             traceGroup.appendChild(traceLine);
-        }
+        });
     }
 
-    // 太陽（落ち着いた柿色）
+    // 太陽
     const sun = document.createElementNS(svgNS, "circle");
     sun.setAttribute("cx", 0); sun.setAttribute("cy", 0); sun.setAttribute("r", 30);
     sun.setAttribute("fill", "#c9743c"); 
     systemGroup.appendChild(sun);
 
-    // 惑星の描画
+    // 惑星
     planets.forEach(p => {
-        // 軌道線（薄い茶色）
         const orbit = document.createElementNS(svgNS, "circle");
         orbit.setAttribute("cx", 0); orbit.setAttribute("cy", 0); orbit.setAttribute("r", p.rLine);
         orbit.setAttribute("fill", "none"); orbit.setAttribute("stroke", "rgba(139, 129, 112, 0.3)");
@@ -297,7 +337,6 @@ function updateSolarSystem() {
             ring.setAttribute("stroke-width", "2"); ring.setAttribute("transform", `rotate(${p.angle - 45}, ${p.pt.x}, ${p.pt.y})`);
             systemGroup.appendChild(ring);
         }
-
         if (p.name !== "地球") {
             const planetDot = document.createElementNS(svgNS, "circle");
             planetDot.setAttribute("cx", p.pt.x); planetDot.setAttribute("cy", p.pt.y);
