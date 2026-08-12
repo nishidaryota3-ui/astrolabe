@@ -1,4 +1,4 @@
-// script.js (Astrolabe V5: 宇宙と主観の統合 - 二十七宿＆サーチライト)
+// script.js (Astrolabe V6: 古典七曜 - 火星・木星・土星の追加)
 
 const container = document.getElementById('container');
 const statusBar = document.getElementById('status-bar');
@@ -10,11 +10,10 @@ let startDrag = { x: 0, y: 0 };
 
 let svg, masterGroup, traceGroup, systemGroup;
 
-let simulatedTimeMs = new Date("2026-08-12T20:00:00Z").getTime(); // 夜20時スタート
+let simulatedTimeMs = new Date("2026-08-12T20:00:00Z").getTime(); 
 let autoPlayInterval = null;
 let isTracing = false;
 
-// 黄道十二星座
 const zodiacSigns = [
     { name: "Aries", jp: "牡羊座", symbol: "♈" }, { name: "Taurus", jp: "牡牛座", symbol: "♉" },
     { name: "Gemini", jp: "双子座", symbol: "♊" }, { name: "Cancer", jp: "蟹座", symbol: "♋" },
@@ -24,7 +23,6 @@ const zodiacSigns = [
     { name: "Aquarius", jp: "水瓶座", symbol: "♒" }, { name: "Pisces", jp: "魚座", symbol: "♓" }
 ];
 
-// 二十七宿（四象カラー）
 const mansions = [
     { name: "婁", color: "#b0b0b0" }, { name: "胃", color: "#b0b0b0" }, { name: "昴", color: "#b0b0b0" },
     { name: "畢", color: "#b0b0b0" }, { name: "觜", color: "#b0b0b0" }, { name: "参", color: "#b0b0b0" }, { name: "井", color: "#b0b0b0" },
@@ -59,7 +57,7 @@ function initAstrolabe() {
         
         <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:12px; margin-top:5px; color:#f8fafc;">
             <input type="checkbox" id="trace-checkbox" style="accent-color:#d4af37; width:14px; height:14px;">
-            金星と地球の軌跡（Venus Rose）
+            全惑星の軌跡を描画する
         </label>
 
         <div style="display:flex; justify-content:space-between; margin-top:5px;">
@@ -86,7 +84,7 @@ function initAstrolabe() {
 
     drawOuterRim();
     drawZodiacRing();
-    drawMansionsRing(); // ★ 二十七宿を描画
+    drawMansionsRing();
 
     const baseTime = new Date().getTime();
 
@@ -107,7 +105,8 @@ function initAstrolabe() {
             clearInterval(autoPlayInterval); autoPlayInterval = null;
             autoPlayBtn.innerHTML = "▶ 自動航行 (AUTO PLAY)"; autoPlayBtn.style.background = "rgba(212,175,55,0.2)";
         } else {
-            autoPlayInterval = setInterval(() => { stepTime(24); }, 16); // 猛スピード
+            // 木星や土星の動きを見るため、自動航行のスピードを少し上げました（1フレームで5日進む）
+            autoPlayInterval = setInterval(() => { stepTime(120); }, 16); 
             autoPlayBtn.innerHTML = "⏸ 停止 (STOP)"; autoPlayBtn.style.background = "rgba(212,175,55,0.5)";
         }
     });
@@ -165,23 +164,12 @@ function drawZodiacRing() {
         textSym.setAttribute("transform", `rotate(${midAngle}, ${ptSymbol.x}, ${ptSymbol.y})`);
         textSym.textContent = sign.symbol;
         masterGroup.appendChild(textSym);
-
-        const ptName = polarToCartesian(rIn + 110, midAngle);
-        const textName = document.createElementNS(svgNS, "text");
-        textName.setAttribute("x", ptName.x); textName.setAttribute("y", ptName.y);
-        textName.setAttribute("text-anchor", "middle"); textName.setAttribute("dominant-baseline", "central");
-        textName.setAttribute("fill", "#d4af37"); textName.setAttribute("font-size", "16");
-        textName.setAttribute("font-family", "'Shippori Mincho', serif"); textName.setAttribute("font-weight", "bold");
-        textName.setAttribute("transform", `rotate(${midAngle}, ${ptName.x}, ${ptName.y})`);
-        textName.textContent = sign.jp;
-        masterGroup.appendChild(textName);
     });
 }
 
-// ★ 二十七宿リングの描画
 function drawMansionsRing() {
     const rIn = 850; const rOut = 950;
-    const segmentAngle = 360 / 27; // 13.333度
+    const segmentAngle = 360 / 27; 
 
     mansions.forEach((mansion, i) => {
         const startAngle = i * segmentAngle;
@@ -229,137 +217,155 @@ function updateSolarSystem() {
     systemGroup.innerHTML = ""; 
     const d = new Date(simulatedTimeMs);
     
-    // 時刻のフォーマット
     const hours = String(d.getHours()).padStart(2, '0');
     const mins = String(d.getMinutes()).padStart(2, '0');
     document.getElementById('date-display').innerText = `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日 ${hours}:${mins}`;
     
-    const earthAngle = getPlanetLongitude(simulatedTimeMs, 365.25, 280);
-    const venusAngle = getPlanetLongitude(simulatedTimeMs, 224.70, 90);
-    const mercuryAngle = getPlanetLongitude(simulatedTimeMs, 87.97, 180);
-    const lunarAngle = getLunarLongitude(simulatedTimeMs);
-    const solarAngleFromEarth = (earthAngle + 180) % 360;
+    // 全惑星の軌道半径と周期（半径は12星座リング内に収まるよう圧縮調整）
+    const planets = [
+        { name: "水星", color: "#9ca3af", rLine: 100, period: 87.97, phase: 180, size: 6 },
+        { name: "金星", color: "#fef08a", rLine: 180, period: 224.70, phase: 90, size: 10 },
+        { name: "地球", color: "#38bdf8", rLine: 280, period: 365.25, phase: 280, size: 12 },
+        { name: "火星", color: "#ef4444", rLine: 380, period: 686.98, phase: 45, size: 8 },    // 闘争・活力
+        { name: "木星", color: "#fb923c", rLine: 500, period: 4332.59, phase: 110, size: 18 }, // 拡大・幸運
+        { name: "土星", color: "#fcd34d", rLine: 620, period: 10759.22, phase: 340, size: 16 } // 試練・時代
+    ];
 
-    const earthPt = polarToCartesian(500, earthAngle);
-    const venusPt = polarToCartesian(300, venusAngle);
-    
+    // 全惑星の現在位置を計算
+    planets.forEach(p => {
+        p.angle = getPlanetLongitude(simulatedTimeMs, p.period, p.phase);
+        p.pt = polarToCartesian(p.rLine, p.angle);
+    });
+
+    const earthP = planets.find(p => p.name === "地球");
+    const lunarAngle = getLunarLongitude(simulatedTimeMs);
+    const solarAngleFromEarth = (earthP.angle + 180) % 360;
+
+    // ★ 軌跡描画機能（全惑星間を薄い糸で結ぶ）
     if (isTracing) {
-        const traceLine = document.createElementNS(svgNS, "line");
-        traceLine.setAttribute("x1", earthPt.x); traceLine.setAttribute("y1", earthPt.y);
-        traceLine.setAttribute("x2", venusPt.x); traceLine.setAttribute("y2", venusPt.y);
-        traceLine.setAttribute("stroke", "rgba(254, 240, 138, 0.05)"); 
-        traceLine.setAttribute("stroke-width", "0.5");
-        traceGroup.appendChild(traceLine);
+        for(let i = 0; i < planets.length - 1; i++) {
+            const traceLine = document.createElementNS(svgNS, "line");
+            traceLine.setAttribute("x1", planets[i].pt.x); traceLine.setAttribute("y1", planets[i].pt.y);
+            traceLine.setAttribute("x2", planets[i+1].pt.x); traceLine.setAttribute("y2", planets[i+1].pt.y);
+            traceLine.setAttribute("stroke", "rgba(255, 255, 255, 0.03)"); // さらに薄く
+            traceLine.setAttribute("stroke-width", "0.5");
+            traceGroup.appendChild(traceLine);
+        }
     }
 
     const angleDiff = Math.abs(lunarAngle - solarAngleFromEarth);
     const isSyzygy = (angleDiff < 5 || angleDiff > 355) || (Math.abs(angleDiff - 180) < 5);
     
     if (isSyzygy) {
-        statusBar.innerText = `観測日時: ${d.toLocaleString()} ｜ ⚠️ 太陽・地球・月が直列（大潮・重力共鳴）`;
+        statusBar.innerText = `⚠️ 太陽・地球・月が直列（大潮・重力共鳴）`;
         statusBar.style.color = "#fbbf24";
         const flashLine = document.createElementNS(svgNS, "line");
-        const fEnd1 = polarToCartesian(970, earthAngle);
-        const fEnd2 = polarToCartesian(970, earthAngle + 180);
+        const fEnd1 = polarToCartesian(970, earthP.angle);
+        const fEnd2 = polarToCartesian(970, earthP.angle + 180);
         flashLine.setAttribute("x1", fEnd1.x); flashLine.setAttribute("y1", fEnd1.y);
         flashLine.setAttribute("x2", fEnd2.x); flashLine.setAttribute("y2", fEnd2.y);
-        flashLine.setAttribute("stroke", "rgba(251, 191, 36, 0.3)"); flashLine.setAttribute("stroke-width", "4");
+        flashLine.setAttribute("stroke", "rgba(251, 191, 36, 0.2)"); flashLine.setAttribute("stroke-width", "4");
         systemGroup.appendChild(flashLine);
     } else {
-        statusBar.innerText = `観測日時: ${d.toLocaleString()} ｜ ドラッグで宇宙を移動、ホイールで拡大縮小`;
+        statusBar.innerText = `ドラッグで移動、ホイールで拡大縮小`;
         statusBar.style.color = "#d4af37";
     }
 
     // 太陽
     const sun = document.createElementNS(svgNS, "circle");
-    sun.setAttribute("cx", 0); sun.setAttribute("cy", 0); sun.setAttribute("r", 40);
-    sun.setAttribute("fill", "#fbbf24"); sun.style.filter = "drop-shadow(0 0 25px rgba(251, 191, 36, 0.9))"; 
+    sun.setAttribute("cx", 0); sun.setAttribute("cy", 0); sun.setAttribute("r", 30);
+    sun.setAttribute("fill", "#fbbf24"); sun.style.filter = "drop-shadow(0 0 20px rgba(251, 191, 36, 0.9))"; 
     systemGroup.appendChild(sun);
 
-    const planets = [
-        { name: "水星", color: "#9ca3af", pt: polarToCartesian(160, mercuryAngle), rLine: 160, size: 8 },
-        { name: "金星", color: "#fef08a", pt: venusPt, rLine: 300, size: 12 },
-        { name: "地球", color: "#38bdf8", pt: earthPt, rLine: 500, size: 14 }
-    ];
-
+    // 惑星の描画
     planets.forEach(p => {
         const orbit = document.createElementNS(svgNS, "circle");
         orbit.setAttribute("cx", 0); orbit.setAttribute("cy", 0); orbit.setAttribute("r", p.rLine);
-        orbit.setAttribute("fill", "none"); orbit.setAttribute("stroke", "rgba(255, 255, 255, 0.15)");
+        orbit.setAttribute("fill", "none"); orbit.setAttribute("stroke", "rgba(255, 255, 255, 0.1)");
         orbit.setAttribute("stroke-width", "1"); orbit.setAttribute("stroke-dasharray", "4,4");
         systemGroup.appendChild(orbit);
+
+        if (p.name === "土星") {
+            // 土星の環を描画
+            const ring = document.createElementNS(svgNS, "ellipse");
+            ring.setAttribute("cx", p.pt.x); ring.setAttribute("cy", p.pt.y);
+            ring.setAttribute("rx", p.size * 2); ring.setAttribute("ry", p.size * 0.6);
+            ring.setAttribute("fill", "none"); ring.setAttribute("stroke", p.color);
+            ring.setAttribute("stroke-width", "2"); ring.setAttribute("transform", `rotate(${p.angle - 45}, ${p.pt.x}, ${p.pt.y})`);
+            systemGroup.appendChild(ring);
+        }
 
         if (p.name !== "地球") {
             const planetDot = document.createElementNS(svgNS, "circle");
             planetDot.setAttribute("cx", p.pt.x); planetDot.setAttribute("cy", p.pt.y);
             planetDot.setAttribute("r", p.size); planetDot.setAttribute("fill", p.color);
             systemGroup.appendChild(planetDot);
+
+            const label = document.createElementNS(svgNS, "text");
+            label.setAttribute("x", p.pt.x + p.size + 6); label.setAttribute("y", p.pt.y);
+            label.setAttribute("fill", "#8b949e"); label.setAttribute("font-size", "14");
+            label.setAttribute("font-family", "'Shippori Mincho', serif"); label.setAttribute("dominant-baseline", "central");
+            label.textContent = p.name;
+            systemGroup.appendChild(label);
         }
     });
 
-    // 月と潮汐オーラ
-    const moonOrbitRadius = 45;
+    // 地球と月のシステム
+    const moonOrbitRadius = 35;
     const tideStretch = Math.cos(angleDiff * 2 * Math.PI / 180); 
-    const tideRadiusLong = 22 + (tideStretch * 8); 
-    const tideRadiusShort = 18 - (tideStretch * 4);
+    const tideRadiusLong = 20 + (tideStretch * 6); 
+    const tideRadiusShort = 16 - (tideStretch * 3);
 
     const tideAura = document.createElementNS(svgNS, "ellipse");
-    tideAura.setAttribute("cx", earthPt.x); tideAura.setAttribute("cy", earthPt.y);
+    tideAura.setAttribute("cx", earthP.pt.x); tideAura.setAttribute("cy", earthP.pt.y);
     tideAura.setAttribute("rx", tideRadiusShort); tideAura.setAttribute("ry", tideRadiusLong); 
     tideAura.setAttribute("fill", "rgba(14, 165, 233, 0.2)");
     tideAura.setAttribute("stroke", isSyzygy ? "rgba(251, 191, 36, 0.8)" : "rgba(14, 165, 233, 0.6)");
-    tideAura.setAttribute("stroke-width", isSyzygy ? "2.5" : "1.5");
-    tideAura.setAttribute("transform", `rotate(${lunarAngle}, ${earthPt.x}, ${earthPt.y})`);
+    tideAura.setAttribute("stroke-width", isSyzygy ? "2" : "1.5");
+    tideAura.setAttribute("transform", `rotate(${lunarAngle}, ${earthP.pt.x}, ${earthP.pt.y})`);
     systemGroup.appendChild(tideAura);
 
     const earthDot = document.createElementNS(svgNS, "circle");
-    earthDot.setAttribute("cx", earthPt.x); earthDot.setAttribute("cy", earthPt.y);
-    earthDot.setAttribute("r", 14); earthDot.setAttribute("fill", "#38bdf8");
+    earthDot.setAttribute("cx", earthP.pt.x); earthDot.setAttribute("cy", earthP.pt.y);
+    earthDot.setAttribute("r", 12); earthDot.setAttribute("fill", "#38bdf8");
     systemGroup.appendChild(earthDot);
 
     const moonOrbit = document.createElementNS(svgNS, "circle");
-    moonOrbit.setAttribute("cx", earthPt.x); moonOrbit.setAttribute("cy", earthPt.y);
+    moonOrbit.setAttribute("cx", earthP.pt.x); moonOrbit.setAttribute("cy", earthP.pt.y);
     moonOrbit.setAttribute("r", moonOrbitRadius);
     moonOrbit.setAttribute("fill", "none"); moonOrbit.setAttribute("stroke", "rgba(255, 255, 255, 0.2)");
     moonOrbit.setAttribute("stroke-width", "0.5"); moonOrbit.setAttribute("stroke-dasharray", "2,2");
     systemGroup.appendChild(moonOrbit);
 
     const lunarRad = (lunarAngle - 90) * Math.PI / 180.0;
-    const moonPt = { x: earthPt.x + moonOrbitRadius * Math.cos(lunarRad), y: earthPt.y + moonOrbitRadius * Math.sin(lunarRad) };
+    const moonPt = { x: earthP.pt.x + moonOrbitRadius * Math.cos(lunarRad), y: earthP.pt.y + moonOrbitRadius * Math.sin(lunarRad) };
     const moonDot = document.createElementNS(svgNS, "circle");
     moonDot.setAttribute("cx", moonPt.x); moonDot.setAttribute("cy", moonPt.y);
-    moonDot.setAttribute("r", 5); moonDot.setAttribute("fill", "#e2e8f0");
+    moonDot.setAttribute("r", 4); moonDot.setAttribute("fill", "#e2e8f0");
     systemGroup.appendChild(moonDot);
 
-    // ★ 地球からの「サーチライト（地平線より上の視界）」
-    // 地球の自転を計算（12:00が太陽の方向、0:00が太陽の真逆）
+    // サーチライト（地平線より上の視界）
     const timeHours = d.getHours() + (d.getMinutes() / 60);
-    const zenithAngle = solarAngleFromEarth + ((timeHours - 12) * 15); // 1時間で15度自転
+    const zenithAngle = solarAngleFromEarth + ((timeHours - 12) * 15); 
     
-    // 視界の広さを約140度（扇形）として描画
     const viewSpread = 70; 
     const pLeft = polarToCartesian(970, zenithAngle - viewSpread);
     const pRight = polarToCartesian(970, zenithAngle + viewSpread);
 
     const searchlight = document.createElementNS(svgNS, "path");
-    // 地球から始まり、左側のふちへ、そして円弧を描いて右側のふちへ、地球に戻る扇形
-    const dPath = `M ${earthPt.x} ${earthPt.y} L ${pLeft.x} ${pLeft.y} A 970 970 0 0 1 ${pRight.x} ${pRight.y} Z`;
+    const dPath = `M ${earthP.pt.x} ${earthP.pt.y} L ${pLeft.x} ${pLeft.y} A 970 970 0 0 1 ${pRight.x} ${pRight.y} Z`;
     searchlight.setAttribute("d", dPath);
-    // 昼間（太陽方向を向いている時）は黄色っぽく、夜は水色っぽく透過
     const isDaytime = (timeHours > 6 && timeHours < 18);
     searchlight.setAttribute("fill", isDaytime ? "rgba(251, 191, 36, 0.05)" : "rgba(56, 189, 248, 0.07)");
     searchlight.setAttribute("stroke", isDaytime ? "rgba(251, 191, 36, 0.3)" : "rgba(56, 189, 248, 0.4)");
-    searchlight.setAttribute("stroke-width", "1");
-    searchlight.setAttribute("stroke-dasharray", "5,5");
+    searchlight.setAttribute("stroke-width", "1"); searchlight.setAttribute("stroke-dasharray", "5,5");
     systemGroup.appendChild(searchlight);
 
-    // ★ 現在の天頂（頭の真上）の星座を示す直線
     const zenithLine = document.createElementNS(svgNS, "line");
     const pZenith = polarToCartesian(970, zenithAngle);
-    zenithLine.setAttribute("x1", earthPt.x); zenithLine.setAttribute("y1", earthPt.y);
+    zenithLine.setAttribute("x1", earthP.pt.x); zenithLine.setAttribute("y1", earthP.pt.y);
     zenithLine.setAttribute("x2", pZenith.x); zenithLine.setAttribute("y2", pZenith.y);
-    zenithLine.setAttribute("stroke", "rgba(255, 255, 255, 0.8)");
-    zenithLine.setAttribute("stroke-width", "1.5");
+    zenithLine.setAttribute("stroke", "rgba(255, 255, 255, 0.8)"); zenithLine.setAttribute("stroke-width", "1.5");
     systemGroup.appendChild(zenithLine);
 }
 
