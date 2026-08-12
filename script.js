@@ -1,4 +1,4 @@
-// script.js (Astrolabe V11: 速度調整スライダー ＆ 現在時刻リセット機能の復活)
+// script.js (Astrolabe V12: サーチライト内のクリック無効化バグ修正)
 
 const container = document.getElementById('container');
 const statusBar = document.getElementById('status-bar');
@@ -9,10 +9,10 @@ let isDragging = false;
 let startDrag = { x: 0, y: 0 };
 
 let svg, masterGroup, traceGroup, linkGroup, systemGroup;
-let simulatedTimeMs = Date.now(); // 初期状態を現在時刻に設定
+let simulatedTimeMs = Date.now(); 
 let autoPlayInterval = null;
 let isTracing = false;
-let currentSpeedStep = 72; // デフォルトの進行速度（3日/フレーム）
+let currentSpeedStep = 72; 
 
 let selectedPlanet = null; 
 let activeLinks = [];      
@@ -37,7 +37,6 @@ const mansions = [
 function initAstrolabe() {
     container.innerHTML = "";
     
-    // UI構築（速度スライダーとリセットボタンの追加）
     const uiDiv = document.createElement('div');
     uiDiv.className = 'ui-panel';
     uiDiv.innerHTML = `
@@ -86,6 +85,10 @@ function initAstrolabe() {
     linkGroup = document.createElementNS(svgNS, "g");
     systemGroup = document.createElementNS(svgNS, "g");
     
+    // 描画レイヤーにはクリック判定をさせない（安全対策）
+    traceGroup.setAttribute("pointer-events", "none");
+    linkGroup.setAttribute("pointer-events", "none");
+
     svg.appendChild(masterGroup);
     svg.appendChild(traceGroup);
     svg.appendChild(linkGroup);
@@ -99,9 +102,8 @@ function initAstrolabe() {
     document.getElementById('prev-day-btn').addEventListener('click', () => { stepTime(-24); });
     document.getElementById('next-day-btn').addEventListener('click', () => { stepTime(24); });
     
-    // 現在時刻に戻るボタン
     document.getElementById('reset-btn').addEventListener('click', () => {
-        simulatedTimeMs = Date.now(); // システムの現在時刻を取得
+        simulatedTimeMs = Date.now(); 
         traceGroup.innerHTML = ""; 
         updateSolarSystem();
     });
@@ -118,10 +120,8 @@ function initAstrolabe() {
         isTracing = e.target.checked; 
     });
     
-    // ★ 速度スライダーのイベント
     document.getElementById('speed-slider').addEventListener('input', (e) => {
         const val = parseInt(e.target.value);
-        // レベルごとの進む時間（1: 約6時間, 2: 1日, 3: 3日, 4: 1週間, 5: 1ヶ月）
         const speeds = [6, 24, 72, 168, 720]; 
         currentSpeedStep = speeds[val - 1];
     });
@@ -137,7 +137,6 @@ function initAstrolabe() {
         }
     });
 
-    // ズーム・パン
     svg.addEventListener('wheel', (e) => {
         e.preventDefault();
         const zoomFactor = e.deltaY > 0 ? 1.1 : 0.9;
@@ -148,7 +147,6 @@ function initAstrolabe() {
         svg.setAttribute('viewBox', `${viewBox.x} ${viewBox.y} ${viewBox.w} ${viewBox.h}`);
     }, { passive: false });
     
-    // 背景クリックで選択解除
     svg.addEventListener('mousedown', (e) => { 
         if(e.target.tagName === 'svg') { selectedPlanet = null; updateSolarSystem(); }
         isDragging = true; svg.style.cursor = "grabbing"; startDrag = { x: e.clientX, y: e.clientY }; 
@@ -310,7 +308,6 @@ function updateSolarSystem() {
         }
     });
 
-    // 太陽
     const sun = document.createElementNS(svgNS, "circle");
     sun.setAttribute("cx", 0); sun.setAttribute("cy", 0); sun.setAttribute("r", 30);
     sun.setAttribute("fill", "#c9743c"); 
@@ -352,6 +349,8 @@ function updateSolarSystem() {
         label.setAttribute("fill", "#6b665c"); label.setAttribute("font-size", "14");
         label.setAttribute("font-family", "inherit"); label.setAttribute("dominant-baseline", "central");
         label.textContent = p.name;
+        // ラベルもクリック判定の邪魔をしないように
+        label.setAttribute("pointer-events", "none"); 
         systemGroup.appendChild(label);
 
         const clickArea = document.createElementNS(svgNS, "circle");
@@ -395,6 +394,8 @@ function updateSolarSystem() {
     tideAura.setAttribute("stroke", "rgba(84, 136, 156, 0.5)");
     tideAura.setAttribute("stroke-width", "1.5");
     tideAura.setAttribute("transform", `rotate(${lunarAngle}, ${earthP.pt.x}, ${earthP.pt.y})`);
+    // ★ オーラにクリック無効化を追加
+    tideAura.setAttribute("pointer-events", "none"); 
     systemGroup.appendChild(tideAura);
 
     const earthDot = document.createElementNS(svgNS, "circle");
@@ -430,6 +431,8 @@ function updateSolarSystem() {
     searchlight.setAttribute("fill", isDaytime ? "rgba(201, 116, 60, 0.05)" : "rgba(84, 136, 156, 0.05)");
     searchlight.setAttribute("stroke", isDaytime ? "rgba(201, 116, 60, 0.2)" : "rgba(84, 136, 156, 0.2)");
     searchlight.setAttribute("stroke-width", "1"); searchlight.setAttribute("stroke-dasharray", "5,5");
+    // ★ サーチライトにクリック無効化を追加（これが諸悪の根源でした！）
+    searchlight.setAttribute("pointer-events", "none"); 
     systemGroup.appendChild(searchlight);
 
     const zenithLine = document.createElementNS(svgNS, "line");
@@ -437,6 +440,8 @@ function updateSolarSystem() {
     zenithLine.setAttribute("x1", earthP.pt.x); zenithLine.setAttribute("y1", earthP.pt.y);
     zenithLine.setAttribute("x2", pZenith.x); zenithLine.setAttribute("y2", pZenith.y);
     zenithLine.setAttribute("stroke", "rgba(107, 102, 92, 0.5)"); zenithLine.setAttribute("stroke-width", "1.5");
+    // ★ 天頂ラインにもクリック無効化を追加
+    zenithLine.setAttribute("pointer-events", "none"); 
     systemGroup.appendChild(zenithLine);
 }
 
