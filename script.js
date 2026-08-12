@@ -1,4 +1,4 @@
-// script.js (Astrolabe V10: 星結びジェネレーター - クリックで直感的に糸を張る)
+// script.js (Astrolabe V11: 速度調整スライダー ＆ 現在時刻リセット機能の復活)
 
 const container = document.getElementById('container');
 const statusBar = document.getElementById('status-bar');
@@ -9,13 +9,13 @@ let isDragging = false;
 let startDrag = { x: 0, y: 0 };
 
 let svg, masterGroup, traceGroup, linkGroup, systemGroup;
-let simulatedTimeMs = new Date("2026-08-12T20:00:00Z").getTime(); 
+let simulatedTimeMs = Date.now(); // 初期状態を現在時刻に設定
 let autoPlayInterval = null;
 let isTracing = false;
+let currentSpeedStep = 72; // デフォルトの進行速度（3日/フレーム）
 
-// ★ 結線用のデータ状態
-let selectedPlanet = null; // 現在選択中の星
-let activeLinks = [];      // 張られている糸のリスト (例: [{p1:"地球", p2:"火星"}, ...])
+let selectedPlanet = null; 
+let activeLinks = [];      
 
 const zodiacSigns = [
     { name: "Aries", jp: "牡羊座", symbol: "♈\uFE0E" }, { name: "Taurus", jp: "牡牛座", symbol: "♉\uFE0E" },
@@ -37,7 +37,7 @@ const mansions = [
 function initAstrolabe() {
     container.innerHTML = "";
     
-    // UI構築（ドロップダウンを廃止し、操作ガイドを追加）
+    // UI構築（速度スライダーとリセットボタンの追加）
     const uiDiv = document.createElement('div');
     uiDiv.className = 'ui-panel';
     uiDiv.innerHTML = `
@@ -51,19 +51,26 @@ function initAstrolabe() {
         
         <div style="margin: 5px 0; padding: 8px; background: rgba(139, 129, 112, 0.1); border-radius: 4px; font-size: 11px; color: #5c574f; text-align: center;">
             <b style="color:#c9743c;">【星結びモード】</b><br>
-            画面上の星を2つクリックして糸を張ります。<br>もう一度同じペアを選択すると解除。
+            星を2つクリックして糸を張ります。<br>もう一度同じペアを選択すると解除。
         </div>
 
         <button id="auto-play-btn" class="ui-btn ui-btn-primary" style="margin-top:2px; padding:10px;">▶ 自動航行</button>
+        
+        <div style="display:flex; align-items:center; gap:5px; margin-top:2px; margin-bottom:5px;">
+            <span style="font-size:10px; color:#5c574f; font-weight:bold;">遅</span>
+            <input type="range" id="speed-slider" min="1" max="5" value="3" style="flex:1; accent-color:#c9743c; cursor:pointer;">
+            <span style="font-size:10px; color:#5c574f; font-weight:bold;">速</span>
+        </div>
         
         <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:12px; margin-top:5px; color:#5c574f; font-weight:bold;">
             <input type="checkbox" id="trace-checkbox" style="width:14px; height:14px;">
             張られた糸の軌跡をキャンバスに残す
         </label>
 
-        <div style="display:flex; justify-content:space-between; margin-top:5px;">
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:5px; margin-top:8px;">
             <button id="clear-trace-btn" class="ui-btn" style="font-size:11px; color:#a85f58;">軌跡を消去</button>
             <button id="clear-links-btn" class="ui-btn" style="font-size:11px;">全ての糸を切る</button>
+            <button id="reset-btn" class="ui-btn" style="font-size:11px; grid-column: 1 / 3;">現在時刻に戻る</button>
         </div>
     `;
     document.body.appendChild(uiDiv);
@@ -76,7 +83,7 @@ function initAstrolabe() {
 
     masterGroup = document.createElementNS(svgNS, "g");
     traceGroup = document.createElementNS(svgNS, "g");
-    linkGroup = document.createElementNS(svgNS, "g"); // 現在張られている糸を表示するレイヤー
+    linkGroup = document.createElementNS(svgNS, "g");
     systemGroup = document.createElementNS(svgNS, "g");
     
     svg.appendChild(masterGroup);
@@ -89,11 +96,16 @@ function initAstrolabe() {
     drawZodiacRing();
     drawMansionsRing();
 
-    const baseTime = new Date().getTime();
-
     document.getElementById('prev-day-btn').addEventListener('click', () => { stepTime(-24); });
     document.getElementById('next-day-btn').addEventListener('click', () => { stepTime(24); });
     
+    // 現在時刻に戻るボタン
+    document.getElementById('reset-btn').addEventListener('click', () => {
+        simulatedTimeMs = Date.now(); // システムの現在時刻を取得
+        traceGroup.innerHTML = ""; 
+        updateSolarSystem();
+    });
+
     document.getElementById('clear-trace-btn').addEventListener('click', () => { traceGroup.innerHTML = ""; });
     document.getElementById('clear-links-btn').addEventListener('click', () => { 
         activeLinks = []; 
@@ -106,13 +118,21 @@ function initAstrolabe() {
         isTracing = e.target.checked; 
     });
     
+    // ★ 速度スライダーのイベント
+    document.getElementById('speed-slider').addEventListener('input', (e) => {
+        const val = parseInt(e.target.value);
+        // レベルごとの進む時間（1: 約6時間, 2: 1日, 3: 3日, 4: 1週間, 5: 1ヶ月）
+        const speeds = [6, 24, 72, 168, 720]; 
+        currentSpeedStep = speeds[val - 1];
+    });
+
     const autoPlayBtn = document.getElementById('auto-play-btn');
     autoPlayBtn.addEventListener('click', () => {
         if (autoPlayInterval) {
             clearInterval(autoPlayInterval); autoPlayInterval = null;
             autoPlayBtn.innerHTML = "▶ 自動航行"; 
         } else {
-            autoPlayInterval = setInterval(() => { stepTime(120); }, 16); 
+            autoPlayInterval = setInterval(() => { stepTime(currentSpeedStep); }, 16); 
             autoPlayBtn.innerHTML = "⏸ 停止"; 
         }
     });
@@ -128,7 +148,7 @@ function initAstrolabe() {
         svg.setAttribute('viewBox', `${viewBox.x} ${viewBox.y} ${viewBox.w} ${viewBox.h}`);
     }, { passive: false });
     
-    // 背景をクリックしたら選択解除
+    // 背景クリックで選択解除
     svg.addEventListener('mousedown', (e) => { 
         if(e.target.tagName === 'svg') { selectedPlanet = null; updateSolarSystem(); }
         isDragging = true; svg.style.cursor = "grabbing"; startDrag = { x: e.clientX, y: e.clientY }; 
@@ -233,23 +253,20 @@ function stepTime(hours) {
 }
 
 function toggleLink(p1Name, p2Name) {
-    if (p1Name === p2Name) return; // 同じ星は結ばない
-    // 順序に依存しないように判定
+    if (p1Name === p2Name) return; 
     const index = activeLinks.findIndex(link => 
         (link.p1 === p1Name && link.p2 === p2Name) || (link.p1 === p2Name && link.p2 === p1Name)
     );
     if (index !== -1) {
-        // すでに存在する場合は削除（ハサミで切る）
         activeLinks.splice(index, 1);
     } else {
-        // 存在しない場合は追加（糸を結ぶ）
         activeLinks.push({ p1: p1Name, p2: p2Name });
     }
 }
 
 function updateSolarSystem() {
     systemGroup.innerHTML = ""; 
-    linkGroup.innerHTML = ""; // リアルタイムの糸レイヤーをクリア
+    linkGroup.innerHTML = ""; 
     const d = new Date(simulatedTimeMs);
     
     const hours = String(d.getHours()).padStart(2, '0');
@@ -265,19 +282,16 @@ function updateSolarSystem() {
         { name: "土星", color: "#8c826e", rLine: 620, period: 10759.22, phase: 340, size: 16 }
     ];
 
-    // 全惑星の座標を計算
     planets.forEach(p => {
         p.angle = getPlanetLongitude(simulatedTimeMs, p.period, p.phase);
         p.pt = polarToCartesian(p.rLine, p.angle);
     });
 
-    // ★ 糸（リンク）の描画と軌跡の記録
     activeLinks.forEach(link => {
         const p1 = planets.find(p => p.name === link.p1);
         const p2 = planets.find(p => p.name === link.p2);
         
         if (p1 && p2) {
-            // 現在張られている糸（少し太めのインク線）
             const currentLine = document.createElementNS(svgNS, "line");
             currentLine.setAttribute("x1", p1.pt.x); currentLine.setAttribute("y1", p1.pt.y);
             currentLine.setAttribute("x2", p2.pt.x); currentLine.setAttribute("y2", p2.pt.y);
@@ -285,12 +299,11 @@ function updateSolarSystem() {
             currentLine.setAttribute("stroke-width", "1.5");
             linkGroup.appendChild(currentLine);
 
-            // 軌跡を描画するモードなら、traceGroupに薄い線を残す
             if (isTracing) {
                 const traceLine = document.createElementNS(svgNS, "line");
                 traceLine.setAttribute("x1", p1.pt.x); traceLine.setAttribute("y1", p1.pt.y);
                 traceLine.setAttribute("x2", p2.pt.x); traceLine.setAttribute("y2", p2.pt.y);
-                traceLine.setAttribute("stroke", "rgba(139, 129, 112, 0.15)"); // 薄いインク
+                traceLine.setAttribute("stroke", "rgba(139, 129, 112, 0.15)");
                 traceLine.setAttribute("stroke-width", "0.5");
                 traceGroup.appendChild(traceLine);
             }
@@ -303,7 +316,6 @@ function updateSolarSystem() {
     sun.setAttribute("fill", "#c9743c"); 
     systemGroup.appendChild(sun);
 
-    // 惑星の描画とクリック判定
     planets.forEach(p => {
         const orbit = document.createElementNS(svgNS, "circle");
         orbit.setAttribute("cx", 0); orbit.setAttribute("cy", 0); orbit.setAttribute("r", p.rLine);
@@ -320,7 +332,6 @@ function updateSolarSystem() {
             systemGroup.appendChild(ring);
         }
 
-        // 選択されている星にはオーラ（ハイライト）をつける
         if (selectedPlanet === p.name) {
             const aura = document.createElementNS(svgNS, "circle");
             aura.setAttribute("cx", p.pt.x); aura.setAttribute("cy", p.pt.y);
@@ -343,27 +354,23 @@ function updateSolarSystem() {
         label.textContent = p.name;
         systemGroup.appendChild(label);
 
-        // ★ クリックしやすいように、星の周囲に透明な当たり判定を配置
         const clickArea = document.createElementNS(svgNS, "circle");
         clickArea.setAttribute("cx", p.pt.x); clickArea.setAttribute("cy", p.pt.y);
-        clickArea.setAttribute("r", 40); // 大きめの当たり判定
+        clickArea.setAttribute("r", 40); 
         clickArea.setAttribute("fill", "transparent");
         clickArea.style.cursor = "pointer";
         clickArea.addEventListener("mousedown", (e) => {
-            e.stopPropagation(); // 背景クリックと競合しないように
+            e.stopPropagation(); 
             if (selectedPlanet === null) {
-                // 1つ目の星を選択
                 selectedPlanet = p.name;
             } else {
-                // 2つ目の星が選ばれたので、リンク処理
                 toggleLink(selectedPlanet, p.name);
-                selectedPlanet = null; // 選択解除
+                selectedPlanet = null; 
             }
             updateSolarSystem();
         });
-        // ホバー時のエフェクト
         clickArea.addEventListener("mouseover", () => {
-            planetDot.setAttribute("r", p.size * 1.5); // 少し膨らむ
+            planetDot.setAttribute("r", p.size * 1.5);
         });
         clickArea.addEventListener("mouseout", () => {
             planetDot.setAttribute("r", p.size);
@@ -373,9 +380,23 @@ function updateSolarSystem() {
 
     const earthP = planets.find(p => p.name === "地球");
     const lunarAngle = getLunarLongitude(simulatedTimeMs);
+    const solarAngleFromEarth = (earthP.angle + 180) % 360;
 
-    // 地球と月
     const moonOrbitRadius = 35;
+    const angleDiff = Math.abs(lunarAngle - solarAngleFromEarth);
+    const tideStretch = Math.cos(angleDiff * 2 * Math.PI / 180); 
+    const tideRadiusLong = 20 + (tideStretch * 6); 
+    const tideRadiusShort = 16 - (tideStretch * 3);
+
+    const tideAura = document.createElementNS(svgNS, "ellipse");
+    tideAura.setAttribute("cx", earthP.pt.x); tideAura.setAttribute("cy", earthP.pt.y);
+    tideAura.setAttribute("rx", tideRadiusShort); tideAura.setAttribute("ry", tideRadiusLong); 
+    tideAura.setAttribute("fill", "rgba(84, 136, 156, 0.15)");
+    tideAura.setAttribute("stroke", "rgba(84, 136, 156, 0.5)");
+    tideAura.setAttribute("stroke-width", "1.5");
+    tideAura.setAttribute("transform", `rotate(${lunarAngle}, ${earthP.pt.x}, ${earthP.pt.y})`);
+    systemGroup.appendChild(tideAura);
+
     const earthDot = document.createElementNS(svgNS, "circle");
     earthDot.setAttribute("cx", earthP.pt.x); earthDot.setAttribute("cy", earthP.pt.y);
     earthDot.setAttribute("r", 12); earthDot.setAttribute("fill", "#54889c");
@@ -394,6 +415,29 @@ function updateSolarSystem() {
     moonDot.setAttribute("cx", moonPt.x); moonDot.setAttribute("cy", moonPt.y);
     moonDot.setAttribute("r", 4); moonDot.setAttribute("fill", "#8a857e");
     systemGroup.appendChild(moonDot);
+
+    const timeHours = d.getHours() + (d.getMinutes() / 60);
+    const zenithAngle = solarAngleFromEarth + ((timeHours - 12) * 15); 
+    
+    const viewSpread = 70; 
+    const pLeft = polarToCartesian(970, zenithAngle - viewSpread);
+    const pRight = polarToCartesian(970, zenithAngle + viewSpread);
+
+    const searchlight = document.createElementNS(svgNS, "path");
+    const dPath = `M ${earthP.pt.x} ${earthP.pt.y} L ${pLeft.x} ${pLeft.y} A 970 970 0 0 1 ${pRight.x} ${pRight.y} Z`;
+    searchlight.setAttribute("d", dPath);
+    const isDaytime = (timeHours > 6 && timeHours < 18);
+    searchlight.setAttribute("fill", isDaytime ? "rgba(201, 116, 60, 0.05)" : "rgba(84, 136, 156, 0.05)");
+    searchlight.setAttribute("stroke", isDaytime ? "rgba(201, 116, 60, 0.2)" : "rgba(84, 136, 156, 0.2)");
+    searchlight.setAttribute("stroke-width", "1"); searchlight.setAttribute("stroke-dasharray", "5,5");
+    systemGroup.appendChild(searchlight);
+
+    const zenithLine = document.createElementNS(svgNS, "line");
+    const pZenith = polarToCartesian(970, zenithAngle);
+    zenithLine.setAttribute("x1", earthP.pt.x); zenithLine.setAttribute("y1", earthP.pt.y);
+    zenithLine.setAttribute("x2", pZenith.x); zenithLine.setAttribute("y2", pZenith.y);
+    zenithLine.setAttribute("stroke", "rgba(107, 102, 92, 0.5)"); zenithLine.setAttribute("stroke-width", "1.5");
+    systemGroup.appendChild(zenithLine);
 }
 
 initAstrolabe();
